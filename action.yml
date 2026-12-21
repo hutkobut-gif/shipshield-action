@@ -1,0 +1,27 @@
+name: "ShipShield Security & Supabase RLS Gate"
+description: "Zero-config PR security scanner for Next.js, Supabase RLS, leaked secrets, and vibe-coded apps."
+author: "ShipShield"
+branding:
+  icon: "shield"
+  color: "blue"
+inputs:
+  fail-on-critical:
+    description: "Fail the CI check if any critical vulnerability is found (true/false)"
+    required: false
+    default: "true"
+  scan-path:
+    description: "Directory to scan relative to repo root"
+    required: false
+    default: "."
+  license-key:
+    description: "Optional ShipShield CI Team License key for custom policy suppression & auto-fix SQL reports"
+    required: false
+    default: ""
+outputs:
+  critical-count:
+    description: "Number of critical findings"
+  warning-count:
+    description: "Number of warning findings"
+runs:
+  using: "node20"
+  main: "dist/index.js"

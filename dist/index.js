@@ -1,0 +1,195 @@
+#!/usr/bin/env node
+"use strict";
+
+const fs = require("fs");
+const path = require("path");
+
+const IGNORE_DIRS = new Set([
+  "node_modules", ".git", ".next", "dist", "build", "out", "coverage", ".vercel", ".turbo", "vendor"
+]);
+
+const TEXT_EXTS = new Set([
+  ".js", ".jsx", ".ts", ".tsx", ".mjs", ".cjs", ".sql", ".env", ".local", ".json", ".yml", ".yaml", ".toml", ".md", ".py", ".go", ".rb", ".php"
+]);
+
+const SECRET_RULES = [
+  { id: "STRIPE_LIVE_SECRET", severity: "critical", title: "Stripe Live Secret Key exposed", regex: /\bsk_live_[0-9a-zA-Z]{16,}\b/g, fix: "Revoke key in Stripe Dashboard immediately and move to server-only environment variables." },
+  { id: "SUPABASE_SERVICE_ROLE_PUBLIC", severity: "critical", title: "Supabase service_role key exposed in NEXT_PUBLIC_/VITE_ variable", regex: /(?:NEXT_PUBLIC_|VITE_|PUBLIC_)[A-Z0-9_]*SERVICE_ROLE[A-Z0-9_]*\s*=\s*["']?eyJ[A-Za-z0-9_-]{20,}/g, fix: "Never expose service_role in client bundles; remove NEXT_PUBLIC_/VITE_ prefix and rotate the key." },
+  { id: "AWS_ACCESS_KEY", severity: "critical", title: "AWS Access Key ID hardcoded", regex: /\bAKIA[0-9A-Z]{16}\b/g, fix: "Rotate AWS credentials in IAM and load via OIDC / GitHub Secrets." },
+  { id: "OPENAI_API_KEY", severity: "critical", title: "OpenAI API Key hardcoded", regex: /\bsk-(?:proj-)?(?!ant-)[A-Za-z0-9_-]{32,}\b/g, fix: "Revoke key and store in server-side secret manager." },
+  { id: "GITHUB_PAT", severity: "critical", title: "GitHub Personal Access Token hardcoded", regex: /\b(?:ghp_[A-Za-z0-9]{36}|github_pat_[A-Za-z0-9_]{40,})\b/g, fix: "Revoke token in GitHub Settings -> Developer settings." },
+  { id: "PRIVATE_KEY_PEM", severity: "critical", title: "Private key PEM block committed", regex: /-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----/g, fix: "Remove private key from git history and rotate immediately." },
+  { id: "DANGEROUS_HTML", severity: "warning", title: "Unescaped dangerouslySetInnerHTML usage", regex: /dangerouslySetInnerHTML\s*=\s*\{\{/g, fix: "Sanitize HTML with DOMPurify or avoid raw HTML injection." },
+  { id: "STRIPE_RESTRICTED_LIVE", severity: "critical", title: "Stripe live restricted key exposed", regex: /\brk_live_[0-9a-zA-Z]{16,}\b/g, fix: "Roll the restricted key in Stripe Dashboard and keep it server-side only." },
+  { id: "SLACK_TOKEN", severity: "critical", title: "Slack token exposed", regex: /\bxox[baprs]-[0-9A-Za-z-]{10,}\b/g, fix: "Revoke the Slack token and load it from CI secrets." },
+  { id: "GOOGLE_API_KEY", severity: "warning", title: "Google API key hardcoded", regex: /\bAIza[0-9A-Za-z_-]{35}\b/g, fix: "Restrict the key by API and referrer/IP, or move it server-side if it grants sensitive access." },
+  { id: "NPM_TOKEN", severity: "critical", title: "npm access token exposed", regex: /\bnpm_[A-Za-z0-9]{36}\b/g, fix: "Revoke the npm token and use granular automation tokens in CI secrets." },
+  { id: "SENDGRID_API_KEY", severity: "critical", title: "SendGrid API key exposed", regex: /\bSG\.[A-Za-z0-9_-]{22}\.[A-Za-z0-9_-]{43}\b/g, fix: "Revoke the SendGrid key and store it in a secret manager." },
+  { id: "SUPABASE_SECRET_KEY", severity: "critical", title: "Supabase secret API key (sb_secret_) exposed", regex: /\bsb_secret_[A-Za-z0-9_-]{20,}\b/g, fix: "Rotate the Supabase secret key; never ship it to the browser or commit it." },
+  { id: "ANTHROPIC_API_KEY", severity: "critical", title: "Anthropic API key exposed", regex: /\bsk-ant-[A-Za-z0-9_-]{32,}\b/g, fix: "Revoke the Anthropic key and load it from server-side environment variables." }
+];
+
+function walk(dir, results = []) {
+  let entries;
+  try {
+    entries = fs.readdirSync(dir, { withFileTypes: true });
+  } catch {
+    return results;
+  }
+  for (const entry of entries) {
+    if (IGNORE_DIRS.has(entry.name)) continue;
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) {
+      walk(full, results);
+    } else if (entry.isFile()) {
+      const ext = path.extname(entry.name).toLowerCase();
+      if (TEXT_EXTS.has(ext) || entry.name.startsWith(".env")) {
+        results.push(full);
+      }
+    }
+  }
+  return results;
+}
+
+function scanSqlFile(relPath, content, findings) {
+  const createRegex = /CREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?(?:public\.)?["`]?([a-zA-Z0-9_]+)["`]?/gi;
+  const tables = new Set();
+  let m;
+  while ((m = createRegex.exec(content)) !== null) {
+    tables.add(m[1].toLowerCase());
+  }
+  for (const table of tables) {
+    const rlsRegex = new RegExp(`ALTER\\s+TABLE\\s+(?:IF\\s+EXISTS\\s+)?(?:public\\.)?["\`]?${table}["\`]?\\s+ENABLE\\s+ROW\\s+LEVEL\\s+SECURITY`, "i");
+    if (!rlsRegex.test(content)) {
+      findings.push({
+        id: "SUPABASE_MISSING_RLS",
+        severity: "critical",
+        file: relPath,
+        line: 1,
+        title: `Table "${table}" created without ENABLE ROW LEVEL SECURITY`,
+        fix: `Add: ALTER TABLE public.${table} ENABLE ROW LEVEL SECURITY;`
+      });
+    }
+  }
+  const disableRegex = /ALTER\s+TABLE\s+(?:IF\s+EXISTS\s+)?(?:ONLY\s+)?(?:public\.)?["\`]?([a-zA-Z0-9_]+)["\`]?\s+DISABLE\s+ROW\s+LEVEL\s+SECURITY/gi;
+  while ((m = disableRegex.exec(content)) !== null) {
+    const line = content.slice(0, m.index).split("\n").length;
+    findings.push({
+      id: "SUPABASE_RLS_DISABLED",
+      severity: "critical",
+      file: relPath,
+      line,
+      title: "Row Level Security explicitly disabled on \"" + m[1] + "\"",
+      fix: "Re-enable with: ALTER TABLE public." + m[1] + " ENABLE ROW LEVEL SECURITY; and add scoped policies."
+    });
+  }
+  const openPolicyRegex = /CREATE\s+POLICY\s+[\s\S]{0,240}?USING\s*\(\s*true\s*\)/gi;
+  while ((m = openPolicyRegex.exec(content)) !== null) {
+    const line = content.slice(0, m.index).split("\n").length;
+    findings.push({
+      id: "SUPABASE_OPEN_RLS_POLICY",
+      severity: "warning",
+      file: relPath,
+      line,
+      title: "Permissive RLS policy with USING (true)",
+      fix: "Scope policy to auth.uid() = user_id or explicit role check."
+    });
+  }
+}
+
+function scanFile(rootDir, fullPath, findings) {
+  const relPath = path.relative(rootDir, fullPath);
+  const base = path.basename(fullPath);
+
+  if (/^\.env(\..+)?$/.test(base) && !/^\.env\.(example|sample|template)$/i.test(base)) {
+    findings.push({
+      id: "COMMITTED_ENV_FILE",
+      severity: "critical",
+      file: relPath,
+      line: 1,
+      title: `Committed environment file (${base})`,
+      fix: "Add .env* to .gitignore, remove from repo, and rotate any contained secrets."
+    });
+  }
+
+  let content;
+  try {
+    const stat = fs.statSync(fullPath);
+    if (stat.size > 512 * 1024) return;
+    content = fs.readFileSync(fullPath, "utf8");
+  } catch {
+    return;
+  }
+
+  for (const rule of SECRET_RULES) {
+    rule.regex.lastIndex = 0;
+    let m;
+    while ((m = rule.regex.exec(content)) !== null) {
+      const line = content.slice(0, m.index).split("\n").length;
+      findings.push({
+        id: rule.id,
+        severity: rule.severity,
+        file: relPath,
+        line,
+        title: rule.title,
+        fix: rule.fix
+      });
+    }
+  }
+
+  if (fullPath.endsWith(".sql")) {
+    scanSqlFile(relPath, content, findings);
+  }
+}
+
+function main() {
+  const scanPath = process.env["INPUT_SCAN-PATH"] || ".";
+  const failOnCritical = (process.env["INPUT_FAIL-ON-CRITICAL"] || "true").toLowerCase() === "true";
+  const rootDir = path.resolve(process.cwd(), scanPath);
+  const files = walk(rootDir);
+  const findings = [];
+
+  for (const f of files) {
+    scanFile(rootDir, f, findings);
+  }
+
+  const critical = findings.filter((f) => f.severity === "critical");
+  const warnings = findings.filter((f) => f.severity === "warning");
+
+  console.log(`ShipShield scanned ${files.length} files: ${critical.length} critical, ${warnings.length} warnings.`);
+  for (const f of findings) {
+    const level = f.severity === "critical" ? "error" : "warning";
+    console.log(`::${level} file=${f.file},line=${f.line}::[${f.id}] ${f.title} — ${f.fix}`);
+  }
+
+  const summaryPath = process.env.GITHUB_STEP_SUMMARY;
+  const md = [
+    `## ShipShield CI Security Report`,
+    `- **Files scanned:** ${files.length}`,
+    `- **Critical:** ${critical.length}`,
+    `- **Warnings:** ${warnings.length}`,
+    "",
+    findings.length === 0
+      ? "No security issues detected."
+      : "| Severity | Rule | File | Issue |\n|---|---|---|---|",
+    ...findings.map((f) => `| ${f.severity.toUpperCase()} | \`${f.id}\` | \`${f.file}:${f.line}\` | ${f.title} |`),
+    "",
+    "---",
+    "Need automated Supabase RLS fix migrations, custom CI rules, and private-repo team licensing? Get the **[ShipShield CI Team License ($149)](https://buy.stripe.com/cNi8wP1py1Uf9ZJgzobMQ04)** or run a free scan at **[ShipShield](https://shipshield.apps.grok.bot)**."
+  ].join("\n");
+
+  if (summaryPath) {
+    fs.appendFileSync(summaryPath, md + "\n", "utf8");
+  }
+
+  const ghOutput = process.env.GITHUB_OUTPUT;
+  if (ghOutput) {
+    fs.appendFileSync(ghOutput, `critical-count=${critical.length}\nwarning-count=${warnings.length}\n`, "utf8");
+  }
+
+  if (failOnCritical && critical.length > 0) {
+    process.exitCode = 1;
+  }
+}
+
+main();
