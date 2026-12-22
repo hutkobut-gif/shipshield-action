@@ -22,8 +22,9 @@ jobs:
 
 ## What It Catches
 - **Supabase RLS bugs:** `CREATE TABLE` without `ENABLE ROW LEVEL SECURITY`, permissive `USING (true)` policies.
-- **Secret leaks:** `sk_live_` and `rk_live_` Stripe keys, `NEXT_PUBLIC_` / `VITE_` Supabase `service_role` keys, Supabase `sb_secret_` keys, AWS keys, OpenAI keys, Anthropic keys, Slack tokens, Google API keys, npm tokens, SendGrid keys, GitHub PATs, PEM private keys.
+- **Secret leaks:** Supabase `service_role` JWTs committed anywhere in the repo (decoded and checked by role; the public `anon` key is not flagged), database connection strings with embedded passwords (`postgres://`, `mysql://`, `mongodb+srv://`, `redis://`; localhost and placeholder values are ignored), GitLab `glpat-` tokens, Hugging Face `hf_` tokens, tokens inside committed `.npmrc` / `.pypirc` / `.netrc` files, `sk_live_` and `rk_live_` Stripe keys, `NEXT_PUBLIC_` / `VITE_` Supabase `service_role` keys, Supabase `sb_secret_` keys, AWS keys, OpenAI keys, Anthropic keys, Slack tokens, Google API keys, npm tokens, SendGrid keys, GitHub PATs, PEM private keys.
 - **RLS disabled:** `ALTER TABLE ... DISABLE ROW LEVEL SECURITY`.
+- **Open write policies:** permissive `WITH CHECK (true)` policies, in addition to `USING (true)`.
 - **Committed env files:** `.env` and variants such as `.env.development` (`.env.example`, `.env.sample`, and `.env.template` are allowed).
 - **Config leaks:** Committed `.env`, `.env.local`, `.env.production` files, unescaped `dangerouslySetInnerHTML`.
 

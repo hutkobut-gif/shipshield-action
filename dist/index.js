@@ -26,8 +26,22 @@ const SECRET_RULES = [
   { id: "NPM_TOKEN", severity: "critical", title: "npm access token exposed", regex: /\bnpm_[A-Za-z0-9]{36}\b/g, fix: "Revoke the npm token and use granular automation tokens in CI secrets." },
   { id: "SENDGRID_API_KEY", severity: "critical", title: "SendGrid API key exposed", regex: /\bSG\.[A-Za-z0-9_-]{22}\.[A-Za-z0-9_-]{43}\b/g, fix: "Revoke the SendGrid key and store it in a secret manager." },
   { id: "SUPABASE_SECRET_KEY", severity: "critical", title: "Supabase secret API key (sb_secret_) exposed", regex: /\bsb_secret_[A-Za-z0-9_-]{20,}\b/g, fix: "Rotate the Supabase secret key; never ship it to the browser or commit it." },
-  { id: "ANTHROPIC_API_KEY", severity: "critical", title: "Anthropic API key exposed", regex: /\bsk-ant-[A-Za-z0-9_-]{32,}\b/g, fix: "Revoke the Anthropic key and load it from server-side environment variables." }
+  { id: "ANTHROPIC_API_KEY", severity: "critical", title: "Anthropic API key exposed", regex: /\bsk-ant-[A-Za-z0-9_-]{32,}\b/g, fix: "Revoke the Anthropic key and load it from server-side environment variables." },
+  { id: "DB_URL_WITH_PASSWORD", severity: "critical", title: "Database connection string with embedded password committed", regex: /\b(?:postgres(?:ql)?|mysql|mongodb(?:\+srv)?|redis|rediss|amqps?):\/\/[^\s:@\/"'\`<>]{1,64}:(?!\$|\{|<|\[|password\b|pass\b|your[_-]?password\b|PASSWORD\b|postgres\b)[^\s@\/"'\`<>]{4,}@[^\s\/"'\`<>]+/g, fix: "Rotate the database password, remove the connection string from git history, and load it from server-side environment variables or CI secrets." },
+  { id: "GITLAB_PAT", severity: "critical", title: "GitLab personal access token exposed", regex: /\bglpat-[A-Za-z0-9_-]{20}\b/g, fix: "Revoke the GitLab token and store it in CI secrets." },
+  { id: "HUGGINGFACE_TOKEN", severity: "critical", title: "Hugging Face access token exposed", regex: /\bhf_[A-Za-z0-9]{34}\b/g, fix: "Revoke the Hugging Face token and load it from secrets." }
 ];
+
+const PLACEHOLDER_WORDS = /(example|sample|dummy|placeholder|redacted|changeme|change_me|your[_-]|xxxx|<|\$\{|process\.env)/i;
+
+function decodeJwtPayload(token) {
+  try {
+    const part = token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
+    return JSON.parse(Buffer.from(part, "base64").toString("utf8"));
+  } catch {
+    return null;
+  }
+}
 
 function walk(dir, results = []) {
   let entries;
@@ -43,7 +57,7 @@ function walk(dir, results = []) {
       walk(full, results);
     } else if (entry.isFile()) {
       const ext = path.extname(entry.name).toLowerCase();
-      if (TEXT_EXTS.has(ext) || entry.name.startsWith(".env")) {
+      if (TEXT_EXTS.has(ext) || entry.name.startsWith(".env") || entry.name === ".npmrc" || entry.name === ".pypirc" || entry.name === ".netrc") {
         results.push(full);
       }
     }
@@ -83,7 +97,7 @@ function scanSqlFile(relPath, content, findings) {
       fix: "Re-enable with: ALTER TABLE public." + m[1] + " ENABLE ROW LEVEL SECURITY; and add scoped policies."
     });
   }
-  const openPolicyRegex = /CREATE\s+POLICY\s+[\s\S]{0,240}?USING\s*\(\s*true\s*\)/gi;
+  const openPolicyRegex = /CREATE\s+POLICY\s+[\s\S]{0,240}?(?:USING|WITH\s+CHECK)\s*\(\s*true\s*\)/gi;
   while ((m = openPolicyRegex.exec(content)) !== null) {
     const line = content.slice(0, m.index).split("\n").length;
     findings.push({
@@ -91,7 +105,7 @@ function scanSqlFile(relPath, content, findings) {
       severity: "warning",
       file: relPath,
       line,
-      title: "Permissive RLS policy with USING (true)",
+      title: "Permissive RLS policy with USING (true) or WITH CHECK (true)",
       fix: "Scope policy to auth.uid() = user_id or explicit role check."
     });
   }
@@ -125,6 +139,7 @@ function scanFile(rootDir, fullPath, findings) {
     rule.regex.lastIndex = 0;
     let m;
     while ((m = rule.regex.exec(content)) !== null) {
+      if (rule.id === "DB_URL_WITH_PASSWORD" && (PLACEHOLDER_WORDS.test(m[0]) || /@(?:localhost|127\.0\.0\.1|0\.0\.0\.0|host\.docker\.internal|db|postgres|database)(?::|\/|$)/i.test(m[0]))) continue;
       const line = content.slice(0, m.index).split("\n").length;
       findings.push({
         id: rule.id,
@@ -133,6 +148,23 @@ function scanFile(rootDir, fullPath, findings) {
         line,
         title: rule.title,
         fix: rule.fix
+      });
+    }
+  }
+
+  const jwtRegex = /\beyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b/g;
+  let jm;
+  while ((jm = jwtRegex.exec(content)) !== null) {
+    const payload = decodeJwtPayload(jm[0]);
+    if (payload && payload.role === "service_role") {
+      const line = content.slice(0, jm.index).split("\n").length;
+      findings.push({
+        id: "SUPABASE_SERVICE_ROLE_JWT",
+        severity: "critical",
+        file: relPath,
+        line,
+        title: "Supabase service_role JWT committed (bypasses all Row Level Security)",
+        fix: "Rotate the service_role key in Supabase (Project Settings -> API), remove it from git history, and keep it server-side only."
       });
     }
   }
