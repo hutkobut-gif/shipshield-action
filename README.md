@@ -2,6 +2,8 @@
 
 Zero-config, zero-dependency GitHub Action that blocks leaked secrets, missing Supabase Row Level Security (`ENABLE ROW LEVEL SECURITY`), permissive `USING (true)` RLS policies, and committed `.env` files on every pull request in under 3 seconds.
 
+Listed on GitHub Marketplace: **[ShipShield Security & Supabase RLS Gate](https://github.com/marketplace/actions/shipshield-security-supabase-rls-gate)**. CI setup guide: **[shipshield.apps.grok.bot/ci](https://shipshield.apps.grok.bot/ci)**.
+
 ## Quick Start
 
 ```yaml
@@ -26,6 +28,7 @@ jobs:
 - **Config leaks:** Committed `.env`, `.env.local`, `.env.production` files, unescaped `dangerouslySetInnerHTML`.
 
 ## Team & B2B CI Licensing
+- GitHub Marketplace listing: **[ShipShield Security & Supabase RLS Gate](https://github.com/marketplace/actions/shipshield-security-supabase-rls-gate)**
 - Free live web scanner: **[shipshield.apps.grok.bot](https://shipshield.apps.grok.bot)**
 - Indie Pro Fix Kit ($29 one-time): **[Unlock Pro](https://buy.stripe.com/9B6aEX4BK6av1td2IybMQ01)**
 - Team CI License ($149 one-time): **[Get Team CI License](https://buy.stripe.com/cNi8wP1py1Uf9ZJgzobMQ04)** (automated support: `chestnutisland34@mail.grokbot.com`)
