@@ -1,0 +1,21 @@
+# Copy this file to .github/workflows/shipshield.yml in your repository.
+# ShipShield fails the pull request when it finds a leaked secret, a committed
+# .env file, or a Supabase table without Row Level Security.
+#
+# Marketplace: https://github.com/marketplace/actions/shipshield-security-supabase-rls-gate
+# Setup guide: https://shipshield.apps.grok.bot/ci
+# Team CI License ($149): https://buy.stripe.com/cNi8wP1py1Uf9ZJgzobMQ04
+
+name: ShipShield Security Gate
+on:
+  pull_request:
+  push:
+
+jobs:
+  security:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hutkobut-gif/shipshield-action@v1
+        with:
+          fail-on-critical: "true"

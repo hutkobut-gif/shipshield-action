@@ -9,8 +9,10 @@ const IGNORE_DIRS = new Set([
 ]);
 
 const TEXT_EXTS = new Set([
-  ".js", ".jsx", ".ts", ".tsx", ".mjs", ".cjs", ".sql", ".env", ".local", ".json", ".yml", ".yaml", ".toml", ".md", ".py", ".go", ".rb", ".php"
+  ".js", ".jsx", ".ts", ".tsx", ".mjs", ".cjs", ".sql", ".env", ".local", ".json", ".yml", ".yaml", ".toml", ".md", ".py", ".go", ".rb", ".php",
+  ".sh", ".bash", ".zsh", ".tf", ".tfvars", ".txt", ".properties", ".ini", ".cfg", ".conf", ".xml", ".ps1"
 ]);
+const SPECIAL_NAMES = new Set(["dockerfile", "containerfile", "makefile", "procfile", "jenkinsfile"]);
 
 const SECRET_RULES = [
   { id: "STRIPE_LIVE_SECRET", severity: "critical", title: "Stripe Live Secret Key exposed", regex: /\bsk_live_[0-9a-zA-Z]{16,}\b/g, fix: "Revoke key in Stripe Dashboard immediately and move to server-only environment variables." },
@@ -39,7 +41,9 @@ const SECRET_RULES = [
   { id: "PYPI_UPLOAD_TOKEN", severity: "critical", title: "PyPI upload token exposed", regex: /\bpypi-AgEIcHlwaS5vcmc[\w-]{50,}/g, fix: "Revoke the PyPI token and switch publishing to PyPI Trusted Publishing (OIDC)." },
   { id: "PERPLEXITY_API_KEY", severity: "critical", title: "Perplexity API key exposed", regex: /\bpplx-[A-Za-z0-9]{48}\b/g, fix: "Revoke the Perplexity API key and load it from server-side secrets." },
   { id: "GOOGLE_OAUTH_CLIENT_SECRET", severity: "critical", title: "Google OAuth client secret exposed", regex: /\bGOCSPX-[A-Za-z0-9_-]{28}\b/g, fix: "Reset the OAuth client secret in Google Cloud Console -> Credentials." },
-  { id: "STRIPE_WEBHOOK_SECRET", severity: "critical", title: "Stripe webhook signing secret exposed", regex: /\bwhsec_[A-Za-z0-9]{32,}\b/g, fix: "Roll the webhook signing secret in Stripe Dashboard -> Developers -> Webhooks." }
+  { id: "STRIPE_WEBHOOK_SECRET", severity: "critical", title: "Stripe webhook signing secret exposed", regex: /\bwhsec_[A-Za-z0-9]{32,}\b/g, fix: "Roll the webhook signing secret in Stripe Dashboard -> Developers -> Webhooks." },
+  { id: "XAI_API_KEY", severity: "critical", title: "xAI API key exposed", regex: /\bxai-[A-Za-z0-9]{32,}\b/g, fix: "Revoke the xAI API key in the xAI console and load it from server-side secrets." },
+  { id: "TELEGRAM_BOT_TOKEN", severity: "critical", title: "Telegram bot token exposed", regex: /\b\d{8,10}:[A-Za-z0-9_-]{35}\b/g, fix: "Revoke the bot token with BotFather (/revoke) and store the new token in CI secrets." }
 ];
 
 const PLACEHOLDER_WORDS = /(example|sample|dummy|placeholder|redacted|changeme|change_me|your[_-]|xxxx|<|\$\{|process\.env)/i;
@@ -67,7 +71,8 @@ function walk(dir, results = []) {
       walk(full, results);
     } else if (entry.isFile()) {
       const ext = path.extname(entry.name).toLowerCase();
-      if (TEXT_EXTS.has(ext) || entry.name.startsWith(".env") || entry.name === ".npmrc" || entry.name === ".pypirc" || entry.name === ".netrc") {
+      const baseLower = entry.name.toLowerCase();
+      if (TEXT_EXTS.has(ext) || entry.name.startsWith(".env") || entry.name === ".npmrc" || entry.name === ".pypirc" || entry.name === ".netrc" || SPECIAL_NAMES.has(baseLower) || baseLower.startsWith("dockerfile.")) {
         results.push(full);
       }
     }

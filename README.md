@@ -2,6 +2,8 @@
 
 Zero-config, zero-dependency GitHub Action that blocks leaked secrets, missing Supabase Row Level Security (`ENABLE ROW LEVEL SECURITY`), permissive `USING (true)` RLS policies, and committed `.env` files on every pull request in under 3 seconds.
 
+Copy-paste workflow: [examples/shipshield.yml](examples/shipshield.yml).
+
 Listed on GitHub Marketplace: **[ShipShield Security & Supabase RLS Gate](https://github.com/marketplace/actions/shipshield-security-supabase-rls-gate)**. CI setup guide: **[shipshield.apps.grok.bot/ci](https://shipshield.apps.grok.bot/ci)**.
 
 ## Quick Start
@@ -22,7 +24,7 @@ jobs:
 
 ## What It Catches
 - **Supabase RLS bugs:** `CREATE TABLE` without `ENABLE ROW LEVEL SECURITY`, permissive `USING (true)` policies.
-- **Secret leaks:** Supabase `service_role` JWTs committed anywhere in the repo (decoded and checked by role; the public `anon` key is not flagged), database connection strings with embedded passwords (`postgres://`, `mysql://`, `mongodb+srv://`, `redis://`; localhost and placeholder values are ignored), GitLab `glpat-` tokens, Hugging Face `hf_` tokens, tokens inside committed `.npmrc` / `.pypirc` / `.netrc` files, `sk_live_` and `rk_live_` Stripe keys, `NEXT_PUBLIC_` / `VITE_` Supabase `service_role` keys, Supabase `sb_secret_` keys, AWS keys, OpenAI keys, Anthropic keys, Slack tokens, Google API keys, npm tokens, SendGrid keys, GitHub PATs, PEM private keys, Resend re_ keys, Groq gsk_ keys, DigitalOcean dop_v1_ tokens, Linear lin_api_ keys, Notion ntn_ tokens, Shopify shpat_ / shpss_ tokens, PyPI upload tokens, Perplexity pplx- keys, Google OAuth client secrets (GOCSPX-), and Stripe webhook signing secrets (whsec_).
+- **Secret leaks:** Supabase `service_role` JWTs committed anywhere in the repo (decoded and checked by role; the public `anon` key is not flagged), database connection strings with embedded passwords (`postgres://`, `mysql://`, `mongodb+srv://`, `redis://`; localhost and placeholder values are ignored), GitLab `glpat-` tokens, Hugging Face `hf_` tokens, tokens inside committed `.npmrc` / `.pypirc` / `.netrc` files, `sk_live_` and `rk_live_` Stripe keys, `NEXT_PUBLIC_` / `VITE_` Supabase `service_role` keys, Supabase `sb_secret_` keys, AWS keys, OpenAI keys, Anthropic keys, Slack tokens, Google API keys, npm tokens, SendGrid keys, GitHub PATs, PEM private keys, Resend re_ keys, Groq gsk_ keys, DigitalOcean dop_v1_ tokens, Linear lin_api_ keys, Notion ntn_ tokens, Shopify shpat_ / shpss_ tokens, PyPI upload tokens, Perplexity pplx- keys, Google OAuth client secrets (GOCSPX-), Stripe webhook signing secrets (whsec_), xAI API keys (xai-), and Telegram bot tokens. Shell scripts, Dockerfiles, Terraform (.tf / .tfvars), and plain-text config files are scanned too.
 - **RLS disabled:** `ALTER TABLE ... DISABLE ROW LEVEL SECURITY`.
 - **Open write policies:** permissive `WITH CHECK (true)` policies, in addition to `USING (true)`.
 - **Committed env files:** `.env` and variants such as `.env.development` (`.env.example`, `.env.sample`, and `.env.template` are allowed).
