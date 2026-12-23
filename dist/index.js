@@ -29,7 +29,17 @@ const SECRET_RULES = [
   { id: "ANTHROPIC_API_KEY", severity: "critical", title: "Anthropic API key exposed", regex: /\bsk-ant-[A-Za-z0-9_-]{32,}\b/g, fix: "Revoke the Anthropic key and load it from server-side environment variables." },
   { id: "DB_URL_WITH_PASSWORD", severity: "critical", title: "Database connection string with embedded password committed", regex: /\b(?:postgres(?:ql)?|mysql|mongodb(?:\+srv)?|redis|rediss|amqps?):\/\/[^\s:@\/"'\`<>]{1,64}:(?!\$|\{|<|\[|password\b|pass\b|your[_-]?password\b|PASSWORD\b|postgres\b)[^\s@\/"'\`<>]{4,}@[^\s\/"'\`<>]+/g, fix: "Rotate the database password, remove the connection string from git history, and load it from server-side environment variables or CI secrets." },
   { id: "GITLAB_PAT", severity: "critical", title: "GitLab personal access token exposed", regex: /\bglpat-[A-Za-z0-9_-]{20}\b/g, fix: "Revoke the GitLab token and store it in CI secrets." },
-  { id: "HUGGINGFACE_TOKEN", severity: "critical", title: "Hugging Face access token exposed", regex: /\bhf_[A-Za-z0-9]{34}\b/g, fix: "Revoke the Hugging Face token and load it from secrets." }
+  { id: "HUGGINGFACE_TOKEN", severity: "critical", title: "Hugging Face access token exposed", regex: /\bhf_[A-Za-z0-9]{34}\b/g, fix: "Revoke the Hugging Face token and load it from secrets." },
+  { id: "RESEND_API_KEY", severity: "critical", title: "Resend API key exposed", regex: /\bre_[A-Za-z0-9]{8}_[A-Za-z0-9]{24,}\b/g, fix: "Revoke the key at resend.com/api-keys and load it from server-side environment variables." },
+  { id: "GROQ_API_KEY", severity: "critical", title: "Groq API key exposed", regex: /\bgsk_[A-Za-z0-9]{52}\b/g, fix: "Revoke the Groq key in the Groq console and load it from server-side secrets." },
+  { id: "DIGITALOCEAN_TOKEN", severity: "critical", title: "DigitalOcean access token exposed", regex: /\b(?:dop|doo|dor)_v1_[a-f0-9]{64}\b/g, fix: "Revoke the DigitalOcean token (API -> Tokens) and use short-lived credentials in CI." },
+  { id: "LINEAR_API_KEY", severity: "critical", title: "Linear API key exposed", regex: /\blin_api_[A-Za-z0-9]{40}\b/g, fix: "Revoke the Linear personal API key in Settings -> Security & access." },
+  { id: "NOTION_API_TOKEN", severity: "critical", title: "Notion integration token exposed", regex: /\bntn_[0-9]{11}[A-Za-z0-9]{35}\b/g, fix: "Rotate the Notion integration secret and keep it server-side only." },
+  { id: "SHOPIFY_TOKEN", severity: "critical", title: "Shopify access token or shared secret exposed", regex: /\bshp(?:at|ca|pa|ss)_[a-fA-F0-9]{32}\b/g, fix: "Rotate the Shopify app credentials in the Shopify admin / Partner dashboard." },
+  { id: "PYPI_UPLOAD_TOKEN", severity: "critical", title: "PyPI upload token exposed", regex: /\bpypi-AgEIcHlwaS5vcmc[\w-]{50,}/g, fix: "Revoke the PyPI token and switch publishing to PyPI Trusted Publishing (OIDC)." },
+  { id: "PERPLEXITY_API_KEY", severity: "critical", title: "Perplexity API key exposed", regex: /\bpplx-[A-Za-z0-9]{48}\b/g, fix: "Revoke the Perplexity API key and load it from server-side secrets." },
+  { id: "GOOGLE_OAUTH_CLIENT_SECRET", severity: "critical", title: "Google OAuth client secret exposed", regex: /\bGOCSPX-[A-Za-z0-9_-]{28}\b/g, fix: "Reset the OAuth client secret in Google Cloud Console -> Credentials." },
+  { id: "STRIPE_WEBHOOK_SECRET", severity: "critical", title: "Stripe webhook signing secret exposed", regex: /\bwhsec_[A-Za-z0-9]{32,}\b/g, fix: "Roll the webhook signing secret in Stripe Dashboard -> Developers -> Webhooks." }
 ];
 
 const PLACEHOLDER_WORDS = /(example|sample|dummy|placeholder|redacted|changeme|change_me|your[_-]|xxxx|<|\$\{|process\.env)/i;
