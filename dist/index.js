@@ -10,9 +10,10 @@ const IGNORE_DIRS = new Set([
 
 const TEXT_EXTS = new Set([
   ".js", ".jsx", ".ts", ".tsx", ".mjs", ".cjs", ".sql", ".env", ".local", ".json", ".yml", ".yaml", ".toml", ".md", ".py", ".go", ".rb", ".php",
-  ".sh", ".bash", ".zsh", ".tf", ".tfvars", ".txt", ".properties", ".ini", ".cfg", ".conf", ".xml", ".ps1"
+  ".sh", ".bash", ".zsh", ".tf", ".tfvars", ".txt", ".properties", ".ini", ".cfg", ".conf", ".xml", ".ps1",
+  ".pem", ".key", ".p8"
 ]);
-const SPECIAL_NAMES = new Set(["dockerfile", "containerfile", "makefile", "procfile", "jenkinsfile"]);
+const SPECIAL_NAMES = new Set(["dockerfile", "containerfile", "makefile", "procfile", "jenkinsfile", "id_rsa", "id_dsa", "id_ecdsa", "id_ed25519"]);
 
 const SECRET_RULES = [
   { id: "STRIPE_LIVE_SECRET", severity: "critical", title: "Stripe Live Secret Key exposed", regex: /\bsk_live_[0-9a-zA-Z]{16,}\b/g, fix: "Revoke key in Stripe Dashboard immediately and move to server-only environment variables." },
@@ -43,7 +44,9 @@ const SECRET_RULES = [
   { id: "GOOGLE_OAUTH_CLIENT_SECRET", severity: "critical", title: "Google OAuth client secret exposed", regex: /\bGOCSPX-[A-Za-z0-9_-]{28}\b/g, fix: "Reset the OAuth client secret in Google Cloud Console -> Credentials." },
   { id: "STRIPE_WEBHOOK_SECRET", severity: "critical", title: "Stripe webhook signing secret exposed", regex: /\bwhsec_[A-Za-z0-9]{32,}\b/g, fix: "Roll the webhook signing secret in Stripe Dashboard -> Developers -> Webhooks." },
   { id: "XAI_API_KEY", severity: "critical", title: "xAI API key exposed", regex: /\bxai-[A-Za-z0-9]{32,}\b/g, fix: "Revoke the xAI API key in the xAI console and load it from server-side secrets." },
-  { id: "TELEGRAM_BOT_TOKEN", severity: "critical", title: "Telegram bot token exposed", regex: /\b\d{8,10}:[A-Za-z0-9_-]{35}\b/g, fix: "Revoke the bot token with BotFather (/revoke) and store the new token in CI secrets." }
+  { id: "TELEGRAM_BOT_TOKEN", severity: "critical", title: "Telegram bot token exposed", regex: /\b\d{8,10}:[A-Za-z0-9_-]{35}\b/g, fix: "Revoke the bot token with BotFather (/revoke) and store the new token in CI secrets." },
+  { id: "SLACK_WEBHOOK_URL", severity: "critical", title: "Slack incoming webhook URL exposed", regex: /https:\/\/hooks\.slack\.com\/services\/T[A-Z0-9]{8,}\/B[A-Z0-9]{8,}\/[A-Za-z0-9]{20,}/g, fix: "Revoke the webhook in the Slack app settings and store the URL in CI secrets." },
+  { id: "DISCORD_WEBHOOK_URL", severity: "critical", title: "Discord webhook URL exposed", regex: /https:\/\/(?:discord|discordapp)\.com\/api\/webhooks\/\d{15,}\/[A-Za-z0-9_-]{50,}/g, fix: "Delete the webhook in Discord channel settings and store the URL in CI secrets." }
 ];
 
 const PLACEHOLDER_WORDS = /(example|sample|dummy|placeholder|redacted|changeme|change_me|your[_-]|xxxx|<|\$\{|process\.env)/i;
@@ -129,6 +132,21 @@ function scanSqlFile(relPath, content, findings) {
 function scanFile(rootDir, fullPath, findings) {
   const relPath = path.relative(rootDir, fullPath);
   const base = path.basename(fullPath);
+
+  const baseLower = base.toLowerCase();
+  const extLower = path.extname(base).toLowerCase();
+  const privateKeyName = ["id_rsa", "id_dsa", "id_ecdsa", "id_ed25519"].includes(baseLower) || extLower === ".p8";
+
+  if (privateKeyName) {
+    findings.push({
+      id: "COMMITTED_PRIVATE_KEY_FILE",
+      severity: "critical",
+      file: relPath,
+      line: 1,
+      title: "Committed private key file (" + base + ")",
+      fix: "Remove the key file from git history, rotate the key, and load it from CI secrets or a secret manager."
+    });
+  }
 
   if ((/^\.env(\..+)?$/.test(base) && !/^\.env\.(example|sample|template)$/i.test(base)) || base === ".dev.vars" || base === ".envrc") {
     findings.push({
