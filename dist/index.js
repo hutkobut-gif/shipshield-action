@@ -72,7 +72,7 @@ function walk(dir, results = []) {
     } else if (entry.isFile()) {
       const ext = path.extname(entry.name).toLowerCase();
       const baseLower = entry.name.toLowerCase();
-      if (TEXT_EXTS.has(ext) || entry.name.startsWith(".env") || entry.name === ".npmrc" || entry.name === ".pypirc" || entry.name === ".netrc" || SPECIAL_NAMES.has(baseLower) || baseLower.startsWith("dockerfile.")) {
+      if (TEXT_EXTS.has(ext) || entry.name.startsWith(".env") || entry.name === ".npmrc" || entry.name === ".pypirc" || entry.name === ".netrc" || entry.name === ".dev.vars" || entry.name === ".envrc" || SPECIAL_NAMES.has(baseLower) || baseLower.startsWith("dockerfile.")) {
         results.push(full);
       }
     }
@@ -130,7 +130,7 @@ function scanFile(rootDir, fullPath, findings) {
   const relPath = path.relative(rootDir, fullPath);
   const base = path.basename(fullPath);
 
-  if (/^\.env(\..+)?$/.test(base) && !/^\.env\.(example|sample|template)$/i.test(base)) {
+  if ((/^\.env(\..+)?$/.test(base) && !/^\.env\.(example|sample|template)$/i.test(base)) || base === ".dev.vars" || base === ".envrc") {
     findings.push({
       id: "COMMITTED_ENV_FILE",
       severity: "critical",
